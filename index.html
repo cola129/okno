@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Окно в ночь</title>
+<meta name="claude:search" content="Уютный генератор фоновых звуков: ночное окно с городом, дождём, снегом и котом на подоконнике. Ползунками смешиваешь дождь, грозу, ветер, камин, мурчание и тихую музыку, есть таймер сна. Сливовая ночная сцена. Ambient mixer, lo-fi, rain sounds, звуки для сна.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yeseva+One&family=Nunito:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#241331;--ink:#fbe9e4;--soft:#d3b3c6;--pane:#3a2149;--peach:#ffa382}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+button{font:700 16px Nunito,system-ui,sans-serif;color:var(--ink);background:var(--pane);border:0;border-radius:99px;min-height:44px;padding:8px 18px;cursor:pointer}
+button[aria-pressed=true]{background:var(--peach);color:#2a1020}
+:focus-visible{outline:3px solid var(--peach);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.scene{position:relative;height:min(62vh,640px);min-height:340px}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block}
+.top{position:absolute;left:0;right:0;bottom:0;padding:16px max(16px,5vw) 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{font:400 clamp(32px,6vw,52px)/1.05 "Yeseva One",Georgia,serif;margin:0}
+#play{background:var(--peach);color:#2a1020;font-size:18px;min-height:52px;padding:10px 28px}
+</style>
+<div class="scene"><canvas id="c" aria-label="Ночной город за окном, на подоконнике сидит кот"></canvas>
+<div class="top"><h1>Окно в ночь</h1><button id="play">Включить звук</button></div></div>
+<main>
+<style>
+main{max-width:1100px;margin:auto;padding:24px 16px 40px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:24px}
+#mix{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 36px;margin-bottom:28px}
+#mix label{display:grid;grid-template-columns:1fr auto;border-top:1px solid #5b3a6b;padding-top:10px}
+#mix b{font-size:18px}#mix output{color:var(--soft)}
+#mix input{grid-column:1/-1;width:100%;height:44px;margin:0;accent-color:var(--peach)}
+.note{color:var(--soft);max-width:62ch;margin:0}
+</style>
+<div class="row" id="pre" role="group" aria-label="Настроение"></div>
+<div id="mix"></div>
+<div class="row" id="tm" role="group" aria-label="Таймер сна"><span id="tl">Таймер сна:</span></div>
+<p class="note">Все звуки рождаются прямо в браузере, поэтому запись никогда не повторяется. Кота можно погладить: нажми на него.</p>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),R=Math.random,calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const CH=[['rain','Дождь',60],['storm','Гроза',25],['wind','Ветер',20],['snow','Снегопад',0],['fire','Камин',30],['cat','Мурчание',25],['music','Музыка',45]];
+const PRE={'Вечерний дождь':[60,0,15,0,30,25,45],'Ливень с грозой':[95,75,45,0,0,0,0],'Тихий снег':[0,0,25,80,45,20,55],'Только камин':[0,0,8,0,85,40,0],'Для учёбы':[35,0,0,0,0,0,65]};
+const V={};CH.forEach(c=>V[c[0]]=c[2]);
+try{const s=JSON.parse(localStorage.okno||'{}');for(const k in V)if(s[k]>=0&&s[k]<=100)V[k]=+s[k]}catch{}
+$('mix').innerHTML=CH.map(([k,n])=>`<label for="${k}"><b>${n}</b><output id="o-${k}"></output><input type="range" id="${k}" min="0" max="100"></label>`).join('');
+let A=null,on=false,flash=0,purr=0;
+const show=()=>{for(const k in V){$(k).value=V[k];$('o-'+k).textContent=V[k]?V[k]+'%':'тихо';if(A&&A.g[k])A.g[k].gain.setTargetAtTime((V[k]/100)**1.6*A.max[k],A.x.currentTime,.3)}
+ for(const b of $('pre').children)b.setAttribute('aria-pressed',PRE[b.textContent].every((v,i)=>v==V[CH[i][0]]));
+ try{localStorage.okno=JSON.stringify(V)}catch{}};
+$('pre').innerHTML=Object.keys(PRE).map(k=>`<button>${k}</button>`).join('');
+$('pre').onclick=e=>{const p=PRE[e.target.textContent];if(p){CH.forEach((c,i)=>V[c[0]]=p[i]);show()}};
+$('mix').oninput=e=>{V[e.target.id]=+e.target.value;show()};
+// ---- звук
+function audio(){
+ const x=new(window.AudioContext||webkitAudioContext)(),out=x.createGain(),comp=x.createDynamicsCompressor();out.gain.value=0;out.connect(comp).connect(x.destination);
+ const buf=(sec,brown)=>{const b=x.createBuffer(2,sec*x.sampleRate,x.sampleRate);for(let c=0;c<2;c++){const d=b.getChannelData(c);let v=0;for(let i=0;i<d.length;i++){const w=R()*2-1;d[i]=brown?(v=(v+.02*w)/1.02)*3.5:w}
+   const f=2000;for(let i=0;i<f;i++){const a=i/f;d[i]=d[i]*a+d[d.length-f+i]*(1-a)}}return b};
+ const wh=buf(6),br=buf(7,true),g={},max={rain:.32,storm:1.1,wind:1.3,snow:.5,fire:1,cat:1.1,music:.5};
+ for(const k in max){g[k]=x.createGain();g[k].gain.value=0;g[k].connect(out)}
+ const loop=(b,to,...fs)=>{const s=x.createBufferSource();s.buffer=b;s.loop=true;s.loopEnd=b.duration-2000/x.sampleRate;let n=s;for(const[ty,fr,q]of fs){const f=x.createBiquadFilter();f.type=ty;f.frequency.value=fr;f.Q.value=q||.7;n.connect(f);n=f;s.f=f}n.connect(to);s.start(0,R()*4);return s};
+ const lfo=(rate,depth,param)=>{const o=x.createOscillator(),d=x.createGain();o.frequency.value=rate;d.gain.value=depth;o.connect(d).connect(param);o.start()};
+ loop(wh,g.rain,['highpass',500],['lowpass',5200]);loop(br,g.rain,['lowpass',700]);
+ const w=loop(br,g.wind,['bandpass',420,1.6]);lfo(.07,190,w.f.frequency);lfo(.19,90,w.f.frequency);
+ const s=loop(br,g.snow,['bandpass',250,.8]);lfo(.05,80,s.f.frequency);
+ loop(br,g.fire,['lowpass',160]);
+ const breath=x.createGain(),pg=x.createGain();breath.gain.value=.55;lfo(.33,.4,breath.gain);pg.gain.value=.5;lfo(25,.5,pg.gain);loop(br,pg,['lowpass',320]);pg.connect(breath).connect(g.cat);
+ const hit=(to,b,ty,fr,vol,dur,when=x.currentTime,at=.004)=>{const n=x.createBufferSource(),f=x.createBiquadFilter(),e=x.createGain();n.buffer=b;f.type=ty;f.frequency.value=fr;e.gain.setValueAtTime(0,when);e.gain.linearRampToValueAtTime(vol,when+at);e.gain.exponentialRampToValueAtTime(.0001,when+dur);n.connect(f).connect(e).connect(to);n.start(when,R()*2,dur+.1)};
+ // эхо для музыки
+ const dl=x.createDelay(2),fb=x.createGain(),wet=x.createGain();dl.delayTime.value=.47;fb.gain.value=.45;wet.gain.value=.5;dl.connect(fb).connect(dl);dl.connect(wet).connect(g.music);
+ const note=(m,when,dur,vol,ty)=>{const o=x.createOscillator(),e=x.createGain(),f=x.createBiquadFilter();o.type=ty;o.frequency.value=440*2**((m-69)/12);o.detune.value=R()*10-5;f.type='lowpass';f.frequency.value=ty=='sawtooth'?620:2200;const a=ty=='sawtooth'?1.6:.01;e.gain.setValueAtTime(0,when);e.gain.linearRampToValueAtTime(vol,when+a);e.gain.setTargetAtTime(0,when+dur*.6,dur*.2);o.connect(f).connect(e);e.connect(g.music);if(a<1)e.connect(dl);o.start(when);o.stop(when+dur*2)};
+ const CHD=[[45,52,55,60,64],[41,48,52,57,60],[48,55,59,64,67],[43,50,55,59,64],[38,45,53,57,60],[40,47,50,55,59]],SC=[69,72,74,76,79,81,84];
+ let next=x.currentTime+.3,ci=0,bolt=x.currentTime+6;
+ return{x,out,g,max,tick(){const n=x.currentTime;
+  if(V.fire)for(let i=0;i<3;i++)if(R()<.35)hit(g.fire,wh,'bandpass',900+R()*3500,.15+R()*.5,.02+R()*.05,n+R()*.25);
+  if(V.storm&&n>bolt){bolt=n+9+R()*(26-V.storm/6);flash=1;hit(g.storm,br,'lowpass',90+R()*160,1.6,4+R()*3,n+.5+R()*1.6,.12)}
+  while(next<n+1.5){const c=CHD[ci%4==3?3+(R()*3|0):ci%4];c.forEach((m,i)=>note(m,next,7,i?.05:.11,'sawtooth'));for(let i=0;i<8;i++)if(R()<.55)note(SC[R()*7|0],next+i*.94+R()*.03,1.4,.08+R()*.07,'triangle');next+=7.52;ci++}
+ },skip(){next=Math.max(next,x.currentTime+.2)}}
+}
+setInterval(()=>{if(A&&on){A.skip();A.tick()}else if(V.storm&&R()<V.storm/12000)flash=1},250);
+function sound(v,fade=.6){if(v&&!A)A=audio();if(!A)return;on=v;clearTimeout(A.z);A.x.resume();A.out.gain.cancelScheduledValues(A.x.currentTime);A.out.gain.setTargetAtTime(v?.8:0,A.x.currentTime,fade);if(!v)A.z=setTimeout(()=>A.x.suspend(),fade*6000);$('play').textContent=v?'Выключить звук':'Включить звук';show()}
+$('play').onclick=()=>{sound(!on);if(!on)timer(0)};
+// ---- таймер
+let end=0;const T=[0,15,30,60];
+for(const n of T){const b=document.createElement('button');b.textContent=n?n+' мин':'Нет';b.dataset.n=n;b.onclick=()=>{timer(n);if(n&&!on)sound(true)};$('tm').append(b)}
+function timer(n){end=n?Date.now()+n*6e4:0;for(const b of $('tm').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.n==n);left()}
+const left=()=>{if(end&&Date.now()>=end){sound(false,4);timer(0);return}$('tl').textContent=end?`Выключится через ${Math.ceil((end-Date.now())/6e4)} мин:`:'Таймер сна:'};
+setInterval(left,1000);timer(0);show();
+// ---- картинка
+const cv=$('c'),c=cv.getContext('2d');let w=0,h=0,bg,wins=[],catBox=[0,0,0];
+const P=Array.from({length:260},()=>({x:R(),y:R(),z:.4+R()*.6,p:R()*6})),drops=Array.from({length:60},()=>({x:R(),y:R(),r:1+R()*2.6,v:0}));
+function build(){
+ const d=Math.min(2,devicePixelRatio||1);w=cv.clientWidth;h=cv.clientHeight;cv.width=w*d;cv.height=h*d;c.setTransform(d,0,0,d,0,0);
+ bg=document.createElement('canvas');bg.width=w*d;bg.height=h*d;const b=bg.getContext('2d');b.scale(d,d);
+ const s=b.createLinearGradient(0,0,0,h*.8);s.addColorStop(0,'#2b1748');s.addColorStop(.6,'#7a3a72');s.addColorStop(1,'#d9707a');b.fillStyle=s;b.fillRect(0,0,w,h);
+ b.fillStyle='#ffe3d1';for(let i=0;i<70;i++){b.globalAlpha=R()*.7;b.fillRect(R()*w,R()*h*.4,1.5,1.5)}b.globalAlpha=1;
+ const mx=w*.74,my=h*.24,r=Math.min(w,h)*.095;for(const[k,a]of[[2.6,.06],[1.7,.1],[1,1]]){b.globalAlpha=a;b.beginPath();b.arc(mx,my,r*k,0,7);b.fill()}
+ b.globalAlpha=.12;b.fillStyle='#7a3a72';for(const[a,e,q]of[[-.3,-.2,.22],[.25,.3,.3],[.35,-.35,.13]]){b.beginPath();b.arc(mx+a*r,my+e*r,q*r,0,7);b.fill()}b.globalAlpha=1;
+ wins=[];[['#6b3568',.36,.3],['#4c2557',.48,.25],['#301640',.62,.2]].forEach(([col,y0,vr],L)=>{let x=-20;while(x<w+20){const bw=(26+R()*44)*(1+L*.35),y=h*(y0+R()*vr);b.fillStyle=col;b.fillRect(x,y,bw,h);if(R()<.35){b.beginPath();b.moveTo(x,y);b.lineTo(x+bw/2,y-bw*.4);b.lineTo(x+bw,y);b.fill()}else if(R()<.4)b.fillRect(x+bw*.6,y-14,2,14);
+   b.fillStyle='#fff';b.globalAlpha=.05;b.fillRect(x+bw*.8,y,bw*.2,h);b.globalAlpha=1;
+   if(L){const q=5+L*2;for(let yy=y+9;yy<h*.84;yy+=q*2.1)for(let xx=x+6;xx<x+bw-q;xx+=q*1.8)if(R()<.3)wins.push({x:xx,y:yy,s:q,c:R()<.75?'#ffc08f':'#8fe0d6',on:R()<.8})}
+   x+=bw+R()*4}});
+}
+function frameArt(t){
+ const sill=h*(w<600?.7:.8),f=Math.max(10,w*.014);
+ c.fillStyle='#1a0c26';c.fillRect(0,0,w,f);c.fillRect(0,0,f,h);c.fillRect(w-f,0,f,h);const n=w>700?3:2;for(let i=1;i<n;i++)c.fillRect(w*i/n-f/2,0,f,sill);
+ const g=c.createLinearGradient(0,sill,0,h);g.addColorStop(0,'#5a2f55');g.addColorStop(.12,'#3b1d43');g.addColorStop(1,'#241331');c.fillStyle=g;c.fillRect(0,sill,w,h-sill);
+ // кружка
+ const u=Math.min(h*.0017,w*.0016),mx=w*.16;c.save();c.translate(mx,sill+6);c.scale(u,u);c.fillStyle='#ffa382';c.beginPath();c.roundRect(-24,-48,48,50,[4,4,14,14]);c.fill();c.strokeStyle='#ffa382';c.lineWidth=7;c.beginPath();c.arc(27,-26,11,-1.5,1.5);c.stroke();c.fillStyle='#d9735c';c.fillRect(-24,-48,13,42);c.strokeStyle='#fbe9e4';c.lineWidth=3;c.globalAlpha=.35;for(const k of[-9,7]){c.beginPath();for(let y=0;y<45;y+=5)c.lineTo(k+Math.sin(y*.14+t*1.6+k)*5,-56-y);c.stroke()}c.restore();
+ // кот
+ const cx=w*.42,bob=Math.sin(t*2)*1.4;catBox=[cx,sill-60*u,95*u];c.save();c.translate(cx,sill+8);c.scale(u,u);
+ const tail=Math.sin(t*.9)*14;c.strokeStyle='#160a20';c.lineWidth=15;c.lineCap='round';c.beginPath();c.moveTo(42,-10);c.bezierCurveTo(90,-6,96,20,72+tail,44);c.stroke();
+ c.fillStyle='#160a20';c.beginPath();c.moveTo(-46,0);c.bezierCurveTo(-52,-60+bob,-26,-96+bob,0,-96+bob);c.bezierCurveTo(28,-96+bob,56,-58,52,0);c.fill();
+ c.beginPath();c.ellipse(0,-112+bob,36,31,0,0,7);c.fill();
+ for(const s of[-1,1]){c.beginPath();c.moveTo(s*33,-120+bob);c.quadraticCurveTo(s*35,-150+bob,s*(purr>0?36:28),-154+bob);c.lineTo(s*7,-138+bob);c.fill()}
+ c.strokeStyle='#d9707a';c.lineWidth=3;c.globalAlpha=.75;c.beginPath();c.arc(0,-112+bob,34,-1.1,.5);c.stroke();c.beginPath();c.moveTo(34,-82+bob);c.quadraticCurveTo(54,-48,50,-6);c.stroke();c.restore();
+ if(purr>0){purr-=.012;c.fillStyle='#ffa382';c.globalAlpha=Math.min(1,purr);for(let i=0;i<3;i++){const X=cx+(i-1)*34*u,Y=sill-(170+(1.6-purr)*50+i%2*18)*u,q=8*u;c.beginPath();c.moveTo(X,Y+q);c.bezierCurveTo(X-q*2,Y-q*.6,X-q*.6,Y-q*1.6,X,Y-q*.4);c.bezierCurveTo(X+q*.6,Y-q*1.6,X+q*2,Y-q*.6,X,Y+q);c.fill()}c.globalAlpha=1}
+}
+function paint(ms){const t=ms/1000,sill=h*(w<600?.7:.8);c.drawImage(bg,0,0,w,h);
+ if(R()<.03&&wins.length){const q=wins[R()*wins.length|0];q.on=!q.on}
+ for(const q of wins)if(q.on){c.fillStyle=q.c;c.fillRect(q.x,q.y,q.s,q.s*1.25)}
+ if(flash>.02){c.fillStyle='#f3dcff';c.globalAlpha=flash*.4;c.fillRect(0,0,w,sill);c.globalAlpha=1;flash*=.9}
+ const sl=.05+V.wind/100*.5;
+ if(V.rain){c.strokeStyle='#e6d3f5';c.lineWidth=1.3;c.globalAlpha=.42;c.beginPath();const n=P.length*V.rain/100;for(let i=0;i<n;i++){const p=P[i],y=((p.y+t*(1.3*p.z))%1)*sill,x=((p.x+y/sill*sl*.4)%1)*w,L=26*p.z;c.moveTo(x,y);c.lineTo(x+L*sl,y+L)}c.stroke();
+  c.globalAlpha=.55;c.fillStyle='#f3dcff';for(let i=0;i<drops.length*V.rain/100;i++){const d=drops[i];d.r+=.006;if(d.r>4)d.y+=.004;if(d.y>(w<600?.7:.8)){d.y=R()*.5;d.x=R();d.r=1}c.beginPath();c.ellipse(d.x*w,d.y*h,d.r*.8,d.r,0,0,7);c.fill()}c.globalAlpha=1}
+ if(V.snow){c.fillStyle='#fff3ee';c.globalAlpha=.85;const n=P.length*V.snow/100;for(let i=0;i<n;i++){const p=P[i],y=((p.y+t*.07*p.z)%1)*sill,x=(((p.x+t*sl*.12+Math.sin(t+p.p)*.008)%1)+1)%1*w;c.beginPath();c.arc(x,y,p.z*2.9,0,7);c.fill()}c.globalAlpha=1}
+ frameArt(t);
+ if(V.fire){const g=c.createRadialGradient(w*.95,h,0,w*.95,h,w*.6);g.addColorStop(0,'#ff8a4c');g.addColorStop(1,'#ff8a4c00');c.globalAlpha=V.fire/100*(.42+.1*Math.sin(t*9)*Math.sin(t*5.3));c.fillStyle=g;c.fillRect(0,0,w,h);c.globalAlpha=1}
+ const g=c.createLinearGradient(0,h*.88,0,h);g.addColorStop(0,'#24133100');g.addColorStop(1,'#241331');c.fillStyle=g;c.fillRect(0,h*.88,w,h*.13);
+ if(!calm)requestAnimationFrame(paint)}
+cv.onclick=e=>{const b=cv.getBoundingClientRect();if(Math.hypot(e.clientX-b.left-catBox[0],e.clientY-b.top-catBox[1])<catBox[2]){purr=1.6;if(V.cat<60)V.cat=Math.min(60,V.cat+15);show()}};
+const ro=new ResizeObserver(()=>{if(cv.clientWidth!=w||cv.clientHeight!=h){build();if(calm)paint(1000)}});build();ro.observe(cv);paint(1000);if(calm)setInterval(()=>paint(1000),1000);
+}
+</script>
+</body>
+</html>
